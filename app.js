@@ -89,6 +89,10 @@ function prepare(data) {
 }
 
 const findMonth = (m) => S.monthly.find((r) => r.month === m) || null;
+const nearestMonth = (year, mo) => {
+  const inYear = S.monthly.filter((r) => r.month.slice(0, 4) === year);
+  return inYear.reduce((a, r) => (Math.abs(+r.month.slice(5) - mo) < Math.abs(+a.month.slice(5) - mo) ? r : a)).month;
+};
 const lastYearOf = (m) => findMonth((+m.slice(0, 4) - 1) + m.slice(4));
 
 // ---------------------------------------------------------------- small DOM helpers
@@ -141,10 +145,10 @@ function barChart(box, rows, opt) {
 
   const n = rows.length, stepW = (W - m.l - m.r) / n, bw = Math.max(2, stepW * 0.76);
   const xAt = (i) => m.l + i * stepW + (stepW - bw) / 2;
-  const on = opt.selected || null;
-  const labelEvery = Math.max(1, Math.ceil((opt.labelW * n) / (W - m.l - m.r)));
+  const isOn = opt.isOn || null;
+  let lastLabelX = -Infinity;
   rows.forEach((r, i) => {
-    const g = svgEl('g', { opacity: on && opt.key(r) !== on ? 0.42 : 1 });
+    const g = svgEl('g', { opacity: isOn && !isOn(r) ? 0.42 : 1 });
     const c = r.clothes || 0, b = r.bag || 0;
     g.append(svgEl('rect', { x: xAt(i), width: bw, y: y(c), height: y(0) - y(c), fill: 'var(--scale)', rx: 2 }));
     g.append(svgEl('rect', { x: xAt(i), width: bw, y: y(c + b), height: y(c) - y(c + b), fill: 'var(--scale)', 'fill-opacity': 0.4, rx: 2 }));
@@ -152,10 +156,13 @@ function barChart(box, rows, opt) {
     if (opt.ghost && r[opt.ghost] != null) {
       svg.append(svgEl('line', { x1: xAt(i) - 2, x2: xAt(i) + bw + 2, y1: y(r[opt.ghost]), y2: y(r[opt.ghost]), stroke: 'var(--ref)', 'stroke-width': 2 }));
     }
-    if (i % labelEvery === 0) {
-      const tx = svgEl('text', { x: xAt(i) + bw / 2, y: H - 6, 'text-anchor': 'middle', class: on && opt.key(r) === on ? 'on' : '' });
-      tx.textContent = opt.tick(r);
+    // Draw a label only where there is one and it keeps clear of the previous one.
+    const label = opt.tick(r), cx = xAt(i) + bw / 2;
+    if (label !== '' && label != null && cx - lastLabelX >= opt.labelW) {
+      const tx = svgEl('text', { x: cx, y: H - 6, 'text-anchor': 'middle', class: isOn && isOn(r) ? 'on' : '' });
+      tx.textContent = label;
       svg.append(tx);
+      lastLabelX = cx;
     }
   });
 
@@ -218,39 +225,20 @@ function render() {
   const year = cur.month.slice(0, 4);
   const days = S.daily.filter((d) => d.month === cur.month);
 
-  // Header sentence
-  const lede = $('lede');
-  lede.replaceChildren();
-  const b = (t) => el('b', null, t);
-  lede.append('In ', b(cur.label), ' the shop took ', b(rm(cur.total)), ' over ', b(String(cur.days)), ' open days');
-  if (prev) {
-    const c = change(cur.total, prev.total);
-    lede.append(', ', b(c > 0 ? 'up' : c < 0 ? 'down' : 'level'), ' ', b(Math.abs(c).toFixed(1) + '%'), ' on ', b(prev.label));
-  }
-  lede.append('.');
-
-  // Picker
-  const sel = $('month');
-  sel.replaceChildren(...[...S.monthly].reverse().map((r) => new Option(r.label, r.month)));
-  sel.value = cur.month;
-  $('prev').disabled = i <= 0;
-  $('next').disabled = i >= S.monthly.length - 1;
   document.querySelectorAll('.sel-label').forEach((n) => { n.textContent = cur.label; });
 
   // Year
   const yr = S.monthly.filter((r) => r.month.slice(0, 4) === year);
   const yTotal = yr.reduce((s, r) => s + r.total, 0), yDays = yr.reduce((s, r) => s + r.days, 0);
-  const range = (list) => (list.length ? shortLabel(list[0].month) + (list.length > 1 ? '–' + shortLabel(list[list.length - 1].month) : '') : '');
   $('y-year').textContent = year;
-  $('y-range').textContent = range(yr);
   $('y-total').textContent = rm(yTotal);
-  $('y-days').textContent = fmtNum.format(yDays);
   $('y-perday').textContent = rm(yTotal / yDays);
   const pairs = yr.map((r) => [r, lastYearOf(r.month)]).filter((p) => p[1]);
   if (pairs.length) {
     const a = pairs.reduce((s, p) => s + p[0].total, 0), z = pairs.reduce((s, p) => s + p[1].total, 0);
     setChange($('y-cmp'), change(a, z));
-    $('y-cmp-sub').textContent = range(pairs.map((p) => p[0])) + ': ' + rm(a) + ' vs ' + rm(z);
+    const months = pairs.map((p) => p[0].month);
+    $('y-cmp-sub').textContent = shortLabel(months[0]) + (months.length > 1 ? '–' + shortLabel(months[months.length - 1]) : '') + ': ' + rm(a) + ' vs ' + rm(z);
   } else {
     $('y-cmp').textContent = '—';
     $('y-cmp-sub').textContent = 'No data for ' + (+year - 1);
@@ -261,7 +249,7 @@ function render() {
     return { month: mm, short: n, label: n + ' ' + year, total: r ? r.total : null, clothes: r ? r.clothes : 0, bag: r ? r.bag : 0, days: r ? r.days : 0, ly: l ? l.total : null };
   });
   barChart($('year-chart'), yearRows, {
-    key: (r) => r.month, tick: (r) => r.short, labelW: 30, ghost: 'ly', selected: cur.month,
+    key: (r) => r.month, tick: (r) => r.short, labelW: 28, ghost: 'ly', isOn: (r) => r.month === cur.month,
     onPick: (r) => { if (r.total != null) pick(r.month); },
     tip: (r) => [r.label + (r.days ? ' · ' + r.days + ' open days' : ''),
       r.total == null ? 'No sales data' : 'Total ' + rm(r.total),
@@ -273,40 +261,62 @@ function render() {
   // Month
   $('m-label').textContent = cur.label;
   $('m-total').textContent = rm(cur.total);
-  if (prev) setChange($('m-total-sub'), change(cur.total, prev.total), ' vs ' + prev.label + ' (' + rm(prev.total) + ')');
-  else $('m-total-sub').textContent = 'First month of data';
+  if (prev) setChange($('m-total-sub'), change(cur.total, prev.total), ' vs ' + shortLabel(prev.month));
+  else $('m-total-sub').textContent = '';
   $('m-ly').textContent = ly ? rm(ly.total) : '—';
-  if (ly) setChange($('m-ly-sub'), change(cur.total, ly.total), ' this year vs ' + ly.label);
-  else $('m-ly-sub').textContent = 'No data for ' + monthLabel((+year - 1) + cur.month.slice(4));
+  if (ly) setChange($('m-ly-sub'), change(cur.total, ly.total), ' this year');
+  else $('m-ly-sub').textContent = '';
   $('m-perday').textContent = rm(cur.perDay);
-  if (prev) setChange($('m-perday-sub'), change(cur.perDay, prev.perDay), ' vs ' + prev.label + ' · ' + cur.days + ' open days');
-  else $('m-perday-sub').textContent = cur.days + ' open days';
+  if (prev) setChange($('m-perday-sub'), change(cur.perDay, prev.perDay), ' vs ' + shortLabel(prev.month));
+  else $('m-perday-sub').textContent = '';
   const cShare = (cur.clothes / cur.total) * 100;
-  $('m-clothes').textContent = 'Clothes ' + rm(cur.clothes) + ' (' + Math.round(cShare) + '%)';
-  $('m-bag').textContent = 'Bag ' + rm(cur.bag) + ' (' + Math.round(100 - cShare) + '%)';
+  $('m-mix-text').textContent = Math.round(cShare) + '% · ' + Math.round(100 - cShare) + '%';
+  $('m-mix-sub').textContent = rm(cur.clothes) + ' · ' + rm(cur.bag);
   const mix = $('m-mix').children;
   mix[0].style.width = cShare + '%';
   mix[1].style.width = 100 - cShare + '%';
 
-  // Weeks (Monday to Sunday, clipped to the month)
+  // Weeks of the whole year (Monday to Sunday; the first and last weeks are cut at the year's edge)
   const y = +year, mo = +cur.month.slice(5);
-  const lastDay = new Date(Date.UTC(y, mo, 0)).getUTCDate();
-  const monIdx = (new Date(Date.UTC(y, mo - 1, 1)).getUTCDay() + 6) % 7;
+  const DAY = 86400000;
+  const jan1 = Date.UTC(y, 0, 1), dec31 = Date.UTC(y, 11, 31);
+  const dayText = (t) => { const d = new Date(t); return d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()]; };
   const weeks = [];
-  for (let s = 1 - monIdx; s <= lastDay; s += 7) {
-    const from = Math.max(1, s), to = Math.min(lastDay, s + 6);
-    weeks.push({ name: 'Week ' + (weeks.length + 1), from, to, total: 0, clothes: 0, bag: 0, days: 0 });
+  for (let s = jan1 - ((new Date(jan1).getUTCDay() + 6) % 7) * DAY; s <= dec31; s += 7 * DAY) {
+    const from = Math.max(s, jan1), to = Math.min(s + 6 * DAY, dec31);
+    const fm = new Date(from).getUTCMonth() + 1, tm = new Date(to).getUTCMonth() + 1;
+    const firstOfMonth = new Date(from).getUTCDate() === 1 ? fm : (fm !== tm ? tm : null);
+    weeks.push({ n: weeks.length + 1, from, to, fm, tm, firstOfMonth, total: 0, clothes: 0, bag: 0, days: 0 });
   }
-  for (const d of days) {
-    const w = weeks.find((x) => d.day >= x.from && d.day <= x.to);
+  for (const d of S.daily) {
+    if (d.date.slice(0, 4) !== year) continue;
+    const t = Date.UTC(y, +d.date.slice(5, 7) - 1, d.day);
+    const w = weeks[Math.floor((t - (jan1 - ((new Date(jan1).getUTCDay() + 6) % 7) * DAY)) / (7 * DAY))];
     w.total += d.total; w.clothes += d.clothes; w.bag += d.bag; w.days += 1;
   }
-  hbars($('weeks'), weeks, {
-    main: (w) => w.name,
-    sub: (w) => (w.from === w.to ? w.from : w.from + '–' + w.to) + ' ' + MONTHS[mo - 1] + ' · ' + w.days + (w.days === 1 ? ' day' : ' days'),
-    value: (w) => w.total,
-    parts: (w) => [[w.clothes, false], [w.bag, true]],
+  for (const w of weeks) if (!w.days) w.total = null;
+  barChart($('week-chart'), weeks, {
+    key: (w) => String(w.n),
+    tick: (w) => (w.firstOfMonth ? MONTHS[w.firstOfMonth - 1] : ''),
+    labelW: 30,
+    isOn: (w) => w.fm === mo || w.tm === mo,
+    tip: (w) => [
+      'Week ' + w.n + ' · ' + (w.from === w.to ? dayText(w.from) : dayText(w.from) + ' – ' + dayText(w.to)),
+      w.days ? 'Total ' + rm(w.total) : 'No sales data',
+      w.days ? 'Clothes ' + rm(w.clothes) + ' · Bag ' + rm(w.bag) : '',
+      w.days ? w.days + (w.days === 1 ? ' open day' : ' open days') : '',
+    ].filter(Boolean),
+    aria: 'Sales for each week of ' + year + ', with the weeks of ' + cur.label + ' highlighted',
   });
+  $('w-title').textContent = 'Week 1–' + weeks.length + ' in ' + year;
+
+  // Year buttons: open the same month in the other year, or the nearest month that has data
+  const years = [...new Set(S.monthly.map((r) => r.month.slice(0, 4)))];
+  const yi = years.indexOf(year);
+  $('prev-year').disabled = yi <= 0;
+  $('next-year').disabled = yi >= years.length - 1;
+  $('prev-year').onclick = () => yi > 0 && pick(nearestMonth(years[yi - 1], mo));
+  $('next-year').onclick = () => yi < years.length - 1 && pick(nearestMonth(years[yi + 1], mo));
 
   // Days
   barChart($('day-chart'), days, {
@@ -314,8 +324,6 @@ function render() {
     tip: (d) => [(DAY_NAMES[d.wd] || d.wd) + ' ' + d.day + ' ' + MONTHS[mo - 1], 'Total ' + rm(d.total), 'Clothes ' + rm(d.clothes) + ' · Bag ' + rm(d.bag)],
     aria: 'Sales for each open day of ' + cur.label,
   });
-  const best = days.reduce((a, d) => (!a || d.total > a.total ? d : a), null);
-  $('best-day').textContent = best ? 'Best day: ' + (DAY_NAMES[best.wd] || best.wd) + ' ' + best.day + ' ' + MONTHS[mo - 1] + ', ' + rm(best.total) + '. Tap a bar for the details.' : '';
 
   // Day of the week
   const avg = (list) => (list.length ? list.reduce((s, v) => s + v, 0) / list.length : null);
@@ -324,7 +332,7 @@ function render() {
     return { w, avg: avg(mine.map((d) => d.total)), n: mine.length, all: avg(all.map((d) => d.total)) };
   });
   hbars($('weekdays'), wk, {
-    main: (r) => r.w, sub: (r) => r.n + (r.n === 1 ? ' day' : ' days'),
+    main: (r) => r.w,
     value: (r) => r.avg, parts: (r) => [[r.avg, false]], marker: 'all',
   });
 
@@ -339,8 +347,7 @@ function render() {
   }
 
   const last = S.daily[S.daily.length - 1].date;
-  $('updated').textContent = 'Sales up to ' + +last.slice(8) + ' ' + monthLabel(last.slice(0, 7)) +
-    (S.updated ? ' · updated ' + new Date(S.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+  $('updated').textContent = 'Up to ' + +last.slice(8) + ' ' + monthLabel(last.slice(0, 7)) + '';
 }
 
 function start(data) {
@@ -351,9 +358,6 @@ function start(data) {
   installTip();
 }
 
-$('month').addEventListener('change', (e) => pick(e.target.value));
-$('prev').addEventListener('click', () => { const i = S.monthly.findIndex((r) => r.month === S.month); if (i > 0) pick(S.monthly[i - 1].month); });
-$('next').addEventListener('click', () => { const i = S.monthly.findIndex((r) => r.month === S.month); if (i < S.monthly.length - 1) pick(S.monthly[i + 1].month); });
 let resizeTimer;
 let lastWidth = window.innerWidth;
 window.addEventListener('resize', () => {
@@ -369,8 +373,8 @@ function installTip() {
   if (standalone || localStorage.getItem(TIP_KEY)) return;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   $('install-text').textContent = ios
-    ? 'Tip: tap the Share button, then "Add to Home Screen" to keep this as an app.'
-    : 'Tip: open the browser menu (⋮), then "Add to Home screen" or "Install app" to keep this as an app.';
+    ? 'Share → Add to Home Screen'
+    : 'Menu ⋮ → Add to Home screen';
   $('install').hidden = false;
   $('install-close').onclick = () => { localStorage.setItem(TIP_KEY, '1'); $('install').hidden = true; };
 }

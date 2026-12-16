@@ -1,5 +1,5 @@
 // Network first, so the app always shows the newest upload; the saved copy is used only when offline.
-const CACHE = 'cc-sales-v1';
+const CACHE = 'cc-sales-v7';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'data.enc.json'];
 
 self.addEventListener('install', (e) => {

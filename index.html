@@ -30,22 +30,9 @@
 
   <main id="app" class="app" hidden>
     <header class="top">
-      <h1>Cobain Collection sales</h1>
-      <p class="lede" id="lede"></p>
-      <p class="note">All amounts in RM. Holidays (shop closed) are left out of day counts and averages.</p>
+      <h1>Cobain Sales</h1>
+      <p class="meta"><span id="updated"></span></p>
     </header>
-
-    <div class="picker">
-      <button type="button" class="step" id="prev" aria-label="Previous month">‹</button>
-      <select id="month" aria-label="Month to show"></select>
-      <button type="button" class="step" id="next" aria-label="Next month">›</button>
-      <div class="key" aria-label="Colour key">
-        <span class="chip" data-scale="year">Year</span>
-        <span class="chip" data-scale="month">Month</span>
-        <span class="chip" data-scale="week">Weeks</span>
-        <span class="chip" data-scale="day">Days</span>
-      </div>
-    </div>
 
     <div id="install" class="install" hidden>
       <span id="install-text"></span>
@@ -53,64 +40,64 @@
     </div>
 
     <section class="sec" data-scale="year">
-      <div class="head"><span class="chip">Year</span><h2><span id="y-year"></span> month by month</h2></div>
-      <div class="kpis">
-        <div class="kpi"><h3>Year total · <span id="y-range"></span></h3><div class="big" id="y-total"></div><div class="sub"><span id="y-days"></span> open days</div></div>
-        <div class="kpi"><h3>Average per open day</h3><div class="big" id="y-perday"></div></div>
-        <div class="kpi"><h3>Vs same months last year</h3><div class="big" id="y-cmp"></div><div class="sub" id="y-cmp-sub"></div></div>
+      <div class="head"><span class="chip">Year</span><h2 id="y-year"></h2>
+        <div class="yearnav">
+          <button type="button" class="step" id="prev-year" aria-label="Previous year">‹</button>
+          <button type="button" class="step" id="next-year" aria-label="Next year">›</button>
+        </div>
+      </div>
+      <div class="kpis three">
+        <div class="kpi"><h3>Total this year</h3><div class="big" id="y-total"></div></div>
+        <div class="kpi"><h3>Average per day</h3><div class="big" id="y-perday"></div></div>
+        <div class="kpi"><h3>vs same months last year</h3><div class="big" id="y-cmp"></div><div class="sub" id="y-cmp-sub"></div></div>
       </div>
       <div class="legend"><span><i></i>Clothes</span><span><i class="light"></i>Bag</span><span><i class="ref"></i>Same month last year</span></div>
       <div class="chart" id="year-chart"></div>
-      <p class="note">Tap a month to open it below.</p>
     </section>
 
     <section class="sec" data-scale="month" id="month-sec">
       <div class="head"><span class="chip">Month</span><h2 id="m-label"></h2></div>
       <div class="kpis">
         <div class="kpi"><h3>Sales</h3><div class="big" id="m-total"></div><div class="sub" id="m-total-sub"></div></div>
-        <div class="kpi"><h3>Same month last year</h3><div class="big" id="m-ly"></div><div class="sub" id="m-ly-sub"></div></div>
-        <div class="kpi"><h3>Average per open day</h3><div class="big" id="m-perday"></div><div class="sub" id="m-perday-sub"></div></div>
-        <div class="kpi"><h3>Clothes vs bag</h3>
-          <div class="sub" id="m-clothes"></div><div class="sub" id="m-bag"></div>
+        <div class="kpi"><h3>Last year</h3><div class="big" id="m-ly"></div><div class="sub" id="m-ly-sub"></div></div>
+        <div class="kpi"><h3>Per day</h3><div class="big" id="m-perday"></div><div class="sub" id="m-perday-sub"></div></div>
+        <div class="kpi"><h3>Clothes · Bag</h3><div class="big" id="m-mix-text"></div>
           <div class="mix" id="m-mix"><span></span><span></span></div>
+          <div class="sub" id="m-mix-sub"></div>
         </div>
       </div>
     </section>
 
     <section class="sec" data-scale="week">
-      <div class="head"><span class="chip">Weeks</span><h2>Week by week in <span class="sel-label"></span></h2></div>
+      <div class="head"><span class="chip">Weeks</span><h2 id="w-title"></h2></div>
       <div class="legend"><span><i></i>Clothes</span><span><i class="light"></i>Bag</span></div>
-      <div class="hbars" id="weeks"></div>
-      <p class="note">Weeks run Monday to Sunday. The first and last weeks only count the days inside this month.</p>
+      <div class="chart" id="week-chart"></div>
     </section>
 
     <section class="sec" data-scale="day">
-      <div class="head"><span class="chip">Days</span><h2>Day by day in <span class="sel-label"></span></h2></div>
+      <div class="head"><span class="chip">Days</span><h2 class="sel-label"></h2></div>
       <div class="legend"><span><i></i>Clothes</span><span><i class="light"></i>Bag</span></div>
       <div class="chart" id="day-chart"></div>
-      <p class="note" id="best-day"></p>
     </section>
 
     <section class="sec" data-scale="day">
-      <div class="head"><span class="chip">Days</span><h2>Average by day of the week · <span class="sel-label"></span></h2></div>
-      <div class="legend"><span><i></i>Average per open day this month</span><span><i class="ref"></i>Average over all months</span></div>
+      <div class="head"><span class="chip">Day of week</span><h2>Average day sales by week · <span class="sel-label"></span></h2></div>
+      <div class="legend"><span><i></i>This month</span><span><i class="ref"></i>Average over all months</span></div>
       <div class="hbars" id="weekdays"></div>
     </section>
 
     <section class="sec" data-scale="year">
-      <div class="head"><span class="chip">Year</span><h2>Every month</h2></div>
+      <div class="head"><span class="chip">All months</span></div>
       <div class="tablewrap">
         <table class="table">
           <thead><tr><th>Month</th><th>Total</th><th>Clothes</th><th>Bag</th><th>Open days</th><th>Per day</th></tr></thead>
           <tbody id="table"></tbody>
         </table>
       </div>
-      <p class="note">Tap a row to open that month.</p>
     </section>
 
     <footer class="foot">
-      <span id="updated"></span>
-      <button type="button" id="forget" class="link">Lock this phone</button>
+      <button type="button" id="forget" class="link">Lock</button>
     </footer>
   </main>
 
